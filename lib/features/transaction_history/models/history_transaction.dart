@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 class HistoryTransaction {
+  final int? id;
   final String title;
   final String subtitle;
   final String amountText;
@@ -10,6 +11,7 @@ class HistoryTransaction {
   final Color iconColor;
 
   const HistoryTransaction({
+    this.id,
     required this.title,
     required this.subtitle,
     required this.amountText,

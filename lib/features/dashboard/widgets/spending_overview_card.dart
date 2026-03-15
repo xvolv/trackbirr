@@ -4,7 +4,14 @@ import '../../../app/theme/app_colors.dart';
 import 'spending_overview_chart.dart';
 
 class SpendingOverviewCard extends StatelessWidget {
-  const SpendingOverviewCard({super.key});
+  final List<double> values;
+  final List<String> labels;
+
+  const SpendingOverviewCard({
+    super.key,
+    required this.values,
+    required this.labels,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -29,10 +36,10 @@ class SpendingOverviewCard extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 16),
-          const SizedBox(
+          SizedBox(
             height: 160,
             width: double.infinity,
-            child: SpendingOverviewChart(),
+            child: SpendingOverviewChart(values: values, labels: labels),
           ),
         ],
       ),

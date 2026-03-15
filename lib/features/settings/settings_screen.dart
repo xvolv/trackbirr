@@ -7,7 +7,9 @@ import 'widgets/settings_section_header.dart';
 import 'widgets/settings_toggle_tile.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  final bool showBack;
+
+  const SettingsScreen({super.key, this.showBack = true});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -29,11 +31,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Row(
                 children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                    color: AppColors.textPrimary,
-                  ),
+                  if (widget.showBack)
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                      color: AppColors.textPrimary,
+                    )
+                  else
+                    const SizedBox(width: 48),
                   Expanded(
                     child: Text(
                       'Settings',

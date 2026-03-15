@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_colors.dart';
 
 class MonthlySpendingCard extends StatelessWidget {
-  const MonthlySpendingCard({super.key});
+  final List<double> weeklyTotals;
+
+  const MonthlySpendingCard({super.key, required this.weeklyTotals});
 
   @override
   Widget build(BuildContext context) {
@@ -20,27 +24,33 @@ class MonthlySpendingCard extends StatelessWidget {
           ),
         ],
       ),
-      child: const SizedBox(
+      child: SizedBox(
         height: 200,
         width: double.infinity,
-        child: _MonthlyBars(),
+        child: _MonthlyBars(weeklyTotals: weeklyTotals),
       ),
     );
   }
 }
 
 class _MonthlyBars extends StatelessWidget {
-  const _MonthlyBars();
+  final List<double> weeklyTotals;
+
+  const _MonthlyBars({required this.weeklyTotals});
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _BarsPainter(),
+      painter: _BarsPainter(weeklyTotals: weeklyTotals),
     );
   }
 }
 
 class _BarsPainter extends CustomPainter {
+  final List<double> weeklyTotals;
+
+  _BarsPainter({required this.weeklyTotals});
+
   @override
   void paint(Canvas canvas, Size size) {
     final chartRect = Rect.fromLTWH(36, 12, size.width - 48, size.height - 44);
@@ -55,7 +65,10 @@ class _BarsPainter extends CustomPainter {
       canvas.drawLine(Offset(chartRect.left, y), Offset(chartRect.right, y), gridPaint);
     }
 
-    final bars = <double>[0.55, 0.9, 0.65, 0.58];
+    final maxVal = weeklyTotals.reduce(math.max);
+    final bars = maxVal > 0
+        ? weeklyTotals.map((v) => (v / maxVal).clamp(0.0, 1.0)).toList()
+        : <double>[0.0, 0.0, 0.0, 0.0];
     final labels = <String>['W1', 'W2', 'W3', 'W4'];
 
     final barW = chartRect.width / (bars.length * 2.2);
@@ -78,16 +91,18 @@ class _BarsPainter extends CustomPainter {
       final h = chartRect.height * bars[i];
       final top = chartRect.bottom - h;
 
-      final rrect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(left, top, barW, h),
-        const Radius.circular(10),
-      );
+      if (h > 0) {
+        final rrect = RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, top, barW, h),
+          const Radius.circular(10),
+        );
 
-      final paint = Paint()
-        ..shader = gradient.createShader(Rect.fromLTWH(left, top, barW, h))
-        ..style = PaintingStyle.fill;
+        final paint = Paint()
+          ..shader = gradient.createShader(Rect.fromLTWH(left, top, barW, h))
+          ..style = PaintingStyle.fill;
 
-      canvas.drawRRect(rrect, paint);
+        canvas.drawRRect(rrect, paint);
+      }
 
       final tp = TextPainter(
         text: TextSpan(text: labels[i], style: labelStyle),
@@ -102,5 +117,12 @@ class _BarsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BarsPainter oldDelegate) {
+    for (var i = 0; i < weeklyTotals.length; i++) {
+      if (i >= oldDelegate.weeklyTotals.length || oldDelegate.weeklyTotals[i] != weeklyTotals[i]) {
+        return true;
+      }
+    }
+    return false;
+  }
 }

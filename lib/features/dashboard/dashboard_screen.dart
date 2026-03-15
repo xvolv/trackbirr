@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_colors.dart';
+import '../../data/category_registry.dart';
+import '../../data/transaction_repository.dart';
 import '../add_transaction/add_transaction_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
@@ -11,49 +13,110 @@ import 'widgets/recent_transaction_tile.dart';
 import 'widgets/spending_overview_card.dart';
 import 'widgets/stat_card.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
   @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  final _repo = TransactionRepository.instance;
+
+  double _totalIncome = 0;
+  double _totalExpense = 0;
+  List<DashboardTransaction> _recentTransactions = [];
+  List<double> _chartValues = [0, 0, 0, 0, 0, 0, 0];
+  List<String> _chartLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    final now = DateTime.now();
+    final monthStart = DateTime(now.year, now.month, 1);
+    final monthEnd = DateTime(now.year, now.month + 1, 0);
+
+    final income = await _repo.getTotalIncome(start: monthStart, end: monthEnd);
+    final expense = await _repo.getTotalExpense(start: monthStart, end: monthEnd);
+
+    // Recent transactions (last 5)
+    final all = await _repo.getAll();
+    final recent = all.take(5).toList();
+
+    final recentTx = recent.map((tx) {
+      final cat = CategoryRegistry.get(tx.categoryId);
+      final timeAgo = _timeAgo(tx.date);
+      return DashboardTransaction(
+        title: tx.note.isNotEmpty ? tx.note : cat.label,
+        subtitle: '${cat.label} • $timeAgo',
+        amountText: tx.isIncome
+            ? '+\$${tx.amount.toStringAsFixed(2)}'
+            : '-\$${tx.amount.toStringAsFixed(2)}',
+        isIncome: tx.isIncome,
+        icon: cat.icon,
+        iconBg: cat.bg,
+        iconColor: cat.fg,
+      );
+    }).toList();
+
+    // Daily expense chart for last 7 days
+    final weekStart = now.subtract(const Duration(days: 6));
+    final dailyTotals = await _repo.getDailyTotals(weekStart, now);
+
+    final dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final values = <double>[];
+    final labels = <String>[];
+    for (var i = 6; i >= 0; i--) {
+      final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: i));
+      final key = DateTime(day.year, day.month, day.day);
+      values.add(dailyTotals[key] ?? 0);
+      labels.add(dayNames[day.weekday - 1]);
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _totalIncome = income;
+      _totalExpense = expense;
+      _recentTransactions = recentTx;
+      _chartValues = values;
+      _chartLabels = labels;
+    });
+  }
+
+  String _timeAgo(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final txDay = DateTime(date.year, date.month, date.day);
+    final diff = today.difference(txDay).inDays;
+
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    return '${date.month}/${date.day}';
+  }
+
+  String _formatCurrency(double amount) {
+    if (amount >= 1000) {
+      return '\$${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',')}';
+    }
+    return '\$${amount.toStringAsFixed(2)}';
+  }
+
+  Future<void> _navigateToAddTransaction() async {
+    final result = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
+    );
+    if (result == true) {
+      _loadData();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final transactions = <DashboardTransaction>[
-      const DashboardTransaction(
-        title: 'Grocery Store',
-        subtitle: 'Shopping • Today',
-        amountText: '-\$156.80',
-        isIncome: false,
-        icon: Icons.shopping_cart_outlined,
-        iconBg: Color(0xFFFFE5E5),
-        iconColor: AppColors.error,
-      ),
-      const DashboardTransaction(
-        title: 'Coffee Shop',
-        subtitle: 'Food & Drink • Today',
-        amountText: '-\$8.50',
-        isIncome: false,
-        icon: Icons.coffee_outlined,
-        iconBg: Color(0xFFE5F4FF),
-        iconColor: Color(0xFF1565C0),
-      ),
-      const DashboardTransaction(
-        title: 'Gas Station',
-        subtitle: 'Transportation • Yesterday',
-        amountText: '-\$45.20',
-        isIncome: false,
-        icon: Icons.local_gas_station_outlined,
-        iconBg: Color(0xFFFFF4E5),
-        iconColor: Color(0xFFEF6C00),
-      ),
-      const DashboardTransaction(
-        title: 'Restaurant',
-        subtitle: 'Dining • Yesterday',
-        amountText: '-\$67.40',
-        isIncome: false,
-        icon: Icons.restaurant_outlined,
-        iconBg: Color(0xFFE8F5E9),
-        iconColor: AppColors.success,
-      ),
-    ];
+    final balance = _totalIncome - _totalExpense;
 
     return Scaffold(
       body: SafeArea(
@@ -105,41 +168,41 @@ class DashboardScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: BalanceCard(
                   balanceLabel: 'Total Balance',
-                  balanceText: '\$12,847.50',
-                  incomeText: '\$4,230',
-                  expenseText: '\$1,847',
+                  balanceText: _formatCurrency(balance),
+                  incomeText: _formatCurrency(_totalIncome),
+                  expenseText: _formatCurrency(_totalExpense),
                 ),
               ),
               const SizedBox(height: 14),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
                     Expanded(
                       child: StatCard(
-                        iconBg: Color(0xFFE8F5E9),
+                        iconBg: const Color(0xFFE8F5E9),
                         iconColor: AppColors.success,
                         icon: Icons.arrow_upward_rounded,
                         label: 'Income',
-                        value: '\$4,230.00',
-                        deltaText: '+12.5%',
+                        value: _formatCurrency(_totalIncome),
+                        deltaText: 'This month',
                         valueColor: AppColors.success,
                         deltaColor: AppColors.success,
                       ),
                     ),
-                    SizedBox(width: 12),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: StatCard(
-                        iconBg: Color(0xFFFFEBEE),
+                        iconBg: const Color(0xFFFFEBEE),
                         iconColor: AppColors.error,
                         icon: Icons.arrow_downward_rounded,
                         label: 'Expenses',
-                        value: '\$1,847.00',
-                        deltaText: '+8.3%',
+                        value: _formatCurrency(_totalExpense),
+                        deltaText: 'This month',
                         valueColor: AppColors.error,
                         deltaColor: AppColors.error,
                       ),
@@ -148,9 +211,12 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: SpendingOverviewCard(),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SpendingOverviewCard(
+                  values: _chartValues,
+                  labels: _chartLabels,
+                ),
               ),
               const SizedBox(height: 18),
               Padding(
@@ -180,17 +246,51 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  children: [
-                    for (final tx in transactions) ...[
-                      RecentTransactionTile(transaction: tx),
-                      const SizedBox(height: 12),
+              if (_recentTransactions.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(32),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.divider),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(Icons.receipt_long_outlined, size: 48, color: AppColors.textTertiary),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No transactions yet',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Tap + to add your first one',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: AppColors.textTertiary,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      for (final tx in _recentTransactions) ...[
+                        RecentTransactionTile(transaction: tx),
+                        const SizedBox(height: 12),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -212,11 +312,7 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
         child: FloatingActionButton(
-          onPressed: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
-            );
-          },
+          onPressed: _navigateToAddTransaction,
           backgroundColor: Colors.transparent,
           elevation: 0,
           child: const Icon(Icons.add, color: Colors.white, size: 28),

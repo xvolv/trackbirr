@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../features/dashboard/dashboard_screen.dart';
+import 'home_shell.dart';
 import 'theme/app_theme.dart';
 
 class MoneyApp extends StatelessWidget {
@@ -12,7 +12,7 @@ class MoneyApp extends StatelessWidget {
       title: 'Money App',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: const DashboardScreen(),
+      home: const HomeShell(),
     );
   }
 }

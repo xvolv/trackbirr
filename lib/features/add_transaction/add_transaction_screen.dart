@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_colors.dart';
+import '../../data/category_registry.dart';
+import '../../data/models/transaction.dart' as model;
+import '../../data/transaction_repository.dart';
 import 'models/transaction_category.dart';
 import 'models/transaction_type.dart';
 import 'widgets/category_grid_sheet.dart';
@@ -24,74 +27,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   DateTime _date = DateTime.now();
 
+  bool _saving = false;
+
   @override
   void initState() {
     super.initState();
-    _categories = const [
-      TransactionCategory(
-        id: 'food',
-        label: 'Food',
-        icon: Icons.coffee_outlined,
-        bg: Color(0xFFE5F4FF),
-        fg: Color(0xFF1976D2),
-      ),
-      TransactionCategory(
-        id: 'transport',
-        label: 'Transport',
-        icon: Icons.directions_car_filled_outlined,
-        bg: Color(0xFFFFF4E5),
-        fg: Color(0xFFF57C00),
-      ),
-      TransactionCategory(
-        id: 'salary',
-        label: 'Salary',
-        icon: Icons.account_balance_wallet_outlined,
-        bg: Color(0xFFE8F5E9),
-        fg: Color(0xFF2E7D32),
-      ),
-      TransactionCategory(
-        id: 'shopping',
-        label: 'Shopping',
-        icon: Icons.shopping_cart_outlined,
-        bg: Color(0xFFFFE5E5),
-        fg: Color(0xFFD32F2F),
-      ),
-      TransactionCategory(
-        id: 'bills',
-        label: 'Bills',
-        icon: Icons.receipt_long_outlined,
-        bg: Color(0xFFF3E5F5),
-        fg: Color(0xFF7B1FA2),
-      ),
-      TransactionCategory(
-        id: 'entertainment',
-        label: 'Entertainment',
-        icon: Icons.music_note_outlined,
-        bg: Color(0xFFFFF9C4),
-        fg: Color(0xFFF57F17),
-      ),
-      TransactionCategory(
-        id: 'health',
-        label: 'Health',
-        icon: Icons.medical_services_outlined,
-        bg: Color(0xFFE0F2F1),
-        fg: Color(0xFF00796B),
-      ),
-      TransactionCategory(
-        id: 'education',
-        label: 'Education',
-        icon: Icons.school_outlined,
-        bg: Color(0xFFE3F2FD),
-        fg: Color(0xFF1565C0),
-      ),
-      TransactionCategory(
-        id: 'other',
-        label: 'Other',
-        icon: Icons.more_horiz,
-        bg: Color(0xFFF5F5F5),
-        fg: Color(0xFF616161),
-      ),
-    ];
+    _categories = CategoryRegistry.all
+        .map((c) => TransactionCategory(
+              id: c.id,
+              label: c.label,
+              icon: c.icon,
+              bg: c.bg,
+              fg: c.fg,
+            ))
+        .toList();
 
     _selectedCategory = _categories.first;
   }
@@ -141,8 +90,63 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     );
   }
 
-  void _save() {
-    Navigator.of(context).pop();
+  Future<void> _save() async {
+    final amountText = _amountController.text.trim();
+    if (amountText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter an amount')),
+      );
+      return;
+    }
+
+    final amount = double.tryParse(amountText);
+    if (amount == null || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid amount')),
+      );
+      return;
+    }
+
+    if (_selectedCategory == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a category')),
+      );
+      return;
+    }
+
+    setState(() => _saving = true);
+
+    try {
+      final txn = model.Transaction(
+        amount: amount,
+        type: _type == TransactionType.income ? 'income' : 'expense',
+        categoryId: _selectedCategory!.id,
+        note: _noteController.text.trim(),
+        date: _date,
+      );
+
+      await TransactionRepository.instance.insert(txn);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${_type == TransactionType.income ? "Income" : "Expense"} of \$${amount.toStringAsFixed(2)} saved!',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+
+      Navigator.of(context).pop(true); // true = data changed
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error saving: $e'), backgroundColor: AppColors.error),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   String _formatDate(DateTime date) {
@@ -426,13 +430,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
           child: InkWell(
             borderRadius: BorderRadius.circular(999),
-            onTap: _save,
+            onTap: _saving ? null : _save,
             child: Container(
               height: 56,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                gradient: const LinearGradient(
-                  colors: [AppColors.primary, AppColors.primary2],
+                gradient: LinearGradient(
+                  colors: _saving
+                      ? [Colors.grey.shade400, Colors.grey.shade500]
+                      : const [AppColors.primary, AppColors.primary2],
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                 ),
@@ -445,14 +451,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 ],
               ),
               alignment: Alignment.center,
-              child: Text(
-                'Save Transaction',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 17,
+              child: _saving
+                  ? const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                    )
+                  : Text(
+                      'Save Transaction',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 17,
+                          ),
                     ),
-              ),
             ),
           ),
         ),

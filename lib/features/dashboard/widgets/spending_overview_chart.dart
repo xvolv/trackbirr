@@ -5,13 +5,17 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/app_colors.dart';
 
 class SpendingOverviewChart extends StatelessWidget {
-  const SpendingOverviewChart({super.key});
+  final List<double> values;
+  final List<String> labels;
+
+  const SpendingOverviewChart({
+    super.key,
+    required this.values,
+    required this.labels,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final values = <double>[420, 620, 310, 820, 560, 710, 460];
-    final labels = <String>['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
     return CustomPaint(
       painter: _SpendingChartPainter(values: values),
       child: Padding(
@@ -44,6 +48,8 @@ class _SpendingChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (values.isEmpty) return;
+
     final chartRect = Rect.fromLTWH(28, 8, size.width - 36, size.height - 32);
 
     final gridPaint = Paint()
@@ -57,8 +63,10 @@ class _SpendingChartPainter extends CustomPainter {
       canvas.drawLine(Offset(chartRect.left, y), Offset(chartRect.right, y), gridPaint);
     }
 
-    final minV = values.reduce(math.min);
     final maxV = values.reduce(math.max);
+    if (maxV <= 0) return; // nothing to draw
+
+    final minV = values.reduce(math.min);
     final range = (maxV - minV).abs() < 0.001 ? 1.0 : (maxV - minV);
 
     final points = <Offset>[];
