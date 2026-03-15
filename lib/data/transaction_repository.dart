@@ -21,6 +21,25 @@ class TransactionRepository {
     return db.delete('transactions', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Update an existing transaction.
+  Future<int> update(Transaction txn) async {
+    final db = await _db;
+    return db.update(
+      'transactions',
+      txn.toMap(),
+      where: 'id = ?',
+      whereArgs: [txn.id],
+    );
+  }
+
+  /// Get a single transaction by id.
+  Future<Transaction?> getById(int id) async {
+    final db = await _db;
+    final rows = await db.query('transactions', where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return null;
+    return Transaction.fromMap(rows.first);
+  }
+
   /// Get all transactions, newest first.
   Future<List<Transaction>> getAll() async {
     final db = await _db;

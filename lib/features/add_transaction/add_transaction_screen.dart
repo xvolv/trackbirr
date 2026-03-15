@@ -10,7 +10,10 @@ import 'widgets/category_grid_sheet.dart';
 import 'widgets/segmented_type_selector.dart';
 
 class AddTransactionScreen extends StatefulWidget {
-  const AddTransactionScreen({super.key});
+  /// If provided, pre-load this transaction for editing.
+  final int? editId;
+
+  const AddTransactionScreen({super.key, this.editId});
 
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -28,6 +31,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   DateTime _date = DateTime.now();
 
   bool _saving = false;
+  bool _isEdit = false;
+  model.Transaction? _existing;
 
   @override
   void initState() {
@@ -43,6 +48,27 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         .toList();
 
     _selectedCategory = _categories.first;
+
+    if (widget.editId != null) {
+      _isEdit = true;
+      _loadExisting();
+    }
+  }
+
+  Future<void> _loadExisting() async {
+    final tx = await TransactionRepository.instance.getById(widget.editId!);
+    if (tx == null || !mounted) return;
+
+    _existing = tx;
+    _amountController.text = tx.amount.toStringAsFixed(2);
+    _noteController.text = tx.note;
+    _type = tx.isIncome ? TransactionType.income : TransactionType.expense;
+    _date = tx.date;
+    _selectedCategory = _categories.firstWhere(
+      (c) => c.id == tx.categoryId,
+      orElse: () => _categories.first,
+    );
+    setState(() {});
   }
 
   @override
@@ -71,7 +97,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: false,
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -118,6 +144,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
     try {
       final txn = model.Transaction(
+        id: _existing?.id,
         amount: amount,
         type: _type == TransactionType.income ? 'income' : 'expense',
         categoryId: _selectedCategory!.id,
@@ -125,28 +152,65 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         date: _date,
       );
 
-      await TransactionRepository.instance.insert(txn);
+      if (_isEdit && _existing != null) {
+        await TransactionRepository.instance.update(txn);
+      } else {
+        await TransactionRepository.instance.insert(txn);
+      }
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${_type == TransactionType.income ? "Income" : "Expense"} of \$${amount.toStringAsFixed(2)} saved!',
+            _isEdit
+                ? 'Transaction updated!'
+                : '${_type == TransactionType.income ? "Income" : "Expense"} of \$${amount.toStringAsFixed(2)} saved!',
           ),
           backgroundColor: AppColors.success,
         ),
       );
 
-      Navigator.of(context).pop(true); // true = data changed
+      Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error saving: $e'), backgroundColor: AppColors.error),
+        SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _delete() async {
+    if (_existing?.id == null) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Transaction'),
+        content: const Text('Are you sure you want to delete this transaction?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    await TransactionRepository.instance.delete(_existing!.id!);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Transaction deleted'), backgroundColor: AppColors.error),
+    );
+    Navigator.of(context).pop(true);
   }
 
   String _formatDate(DateTime date) {
@@ -158,18 +222,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   String _monthName(int month) {
     const names = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ];
     return names[(month - 1).clamp(0, 11)];
   }
@@ -193,7 +247,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   ),
                   Expanded(
                     child: Text(
-                      'Add Transaction',
+                      _isEdit ? 'Edit Transaction' : 'Add Transaction',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontSize: 20,
@@ -201,10 +255,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           ),
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
+                  if (_isEdit)
+                    IconButton(
+                      onPressed: _delete,
+                      icon: const Icon(Icons.delete_outline, color: AppColors.error),
+                    )
+                  else
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -212,7 +272,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).cardTheme.color,
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: const [
                     BoxShadow(
@@ -243,7 +303,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                               fontSize: 48,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
                             ),
                         decoration: const InputDecoration(
                           isDense: true,
@@ -278,7 +337,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.divider, width: 1),
+                    border: Border.all(color: Theme.of(context).dividerColor, width: 1),
                   ),
                   child: Row(
                     children: [
@@ -321,7 +380,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.divider, width: 1),
+                  border: Border.all(color: Theme.of(context).dividerColor, width: 1),
                 ),
                 child: TextField(
                   controller: _noteController,
@@ -350,7 +409,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.divider, width: 1),
+                    border: Border.all(color: Theme.of(context).dividerColor, width: 1),
                   ),
                   child: Row(
                     children: [
@@ -458,7 +517,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                       child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
                     )
                   : Text(
-                      'Save Transaction',
+                      _isEdit ? 'Update Transaction' : 'Save Transaction',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,

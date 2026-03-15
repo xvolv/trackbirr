@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/app_state.dart';
 import '../../app/theme/app_colors.dart';
 import '../../data/category_registry.dart';
 import '../../data/transaction_repository.dart';
@@ -16,10 +17,10 @@ class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key, this.showBack = true});
 
   @override
-  State<ReportsScreen> createState() => _ReportsScreenState();
+  State<ReportsScreen> createState() => ReportsScreenState();
 }
 
-class _ReportsScreenState extends State<ReportsScreen> {
+class ReportsScreenState extends State<ReportsScreen> {
   final _repo = TransactionRepository.instance;
 
   ReportPeriod _period = ReportPeriod.month;
@@ -35,6 +36,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     super.initState();
     _loadData();
   }
+
+  void refresh() => _loadData();
 
   Future<void> _loadData() async {
     final now = DateTime.now();
@@ -95,15 +98,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
   }
 
-  String _formatCurrency(double amount) {
-    if (amount >= 1000) {
-      return '\$${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',')}';
-    }
-    return '\$${amount.toStringAsFixed(2)}';
-  }
-
   @override
   Widget build(BuildContext context) {
+    final appState = AppState.of(context);
+
     return Scaffold(
       body: SafeArea(
         child: _loading
@@ -119,7 +117,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           IconButton(
                             onPressed: () => Navigator.of(context).pop(),
                             icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                            color: AppColors.textPrimary,
                           )
                         else
                           const SizedBox(width: 48),
@@ -136,7 +133,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         IconButton(
                           onPressed: () {},
                           icon: const Icon(Icons.file_download_outlined),
-                          color: AppColors.textPrimary,
                         ),
                       ],
                     ),
@@ -157,7 +153,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         Expanded(
                           child: SummaryCard(
                             label: 'Total Income',
-                            amount: _formatCurrency(_totalIncome),
+                            amount: appState.formatCompact(_totalIncome),
                             delta: _period == ReportPeriod.month
                                 ? 'This month'
                                 : _period == ReportPeriod.week
@@ -170,7 +166,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         Expanded(
                           child: SummaryCard(
                             label: 'Total Expense',
-                            amount: _formatCurrency(_totalExpense),
+                            amount: appState.formatCompact(_totalExpense),
                             delta: _period == ReportPeriod.month
                                 ? 'This month'
                                 : _period == ReportPeriod.week

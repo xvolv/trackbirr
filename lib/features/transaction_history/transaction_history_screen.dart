@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../app/app_state.dart';
 import '../../app/theme/app_colors.dart';
 import '../../data/category_registry.dart';
 import '../../data/transaction_repository.dart';
+import '../add_transaction/add_transaction_screen.dart';
 import 'models/history_filter.dart';
 import 'models/history_transaction.dart';
 import 'widgets/filter_tabs.dart';
@@ -15,10 +17,10 @@ class TransactionHistoryScreen extends StatefulWidget {
   const TransactionHistoryScreen({super.key, this.showBack = true});
 
   @override
-  State<TransactionHistoryScreen> createState() => _TransactionHistoryScreenState();
+  State<TransactionHistoryScreen> createState() => TransactionHistoryScreenState();
 }
 
-class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
+class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   final _repo = TransactionRepository.instance;
 
   HistoryFilter _filter = HistoryFilter.all;
@@ -26,16 +28,21 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   double _monthIncome = 0;
   double _monthExpense = 0;
 
-  /// Date-label → list of transactions
   final Map<String, List<HistoryTransaction>> _groups = {};
   final List<String> _groupOrder = [];
   bool _loading = true;
+
+  // Date range filter
+  DateTime? _filterStart;
+  DateTime? _filterEnd;
 
   @override
   void initState() {
     super.initState();
     _loadData();
   }
+
+  void refresh() => _loadData();
 
   Future<void> _loadData() async {
     final now = DateTime.now();
@@ -45,7 +52,9 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     final income = await _repo.getTotalIncome(start: monthStart, end: monthEnd);
     final expense = await _repo.getTotalExpense(start: monthStart, end: monthEnd);
 
-    final all = await _repo.getAll();
+    final all = _filterStart != null && _filterEnd != null
+        ? await _repo.getByDateRange(_filterStart!, _filterEnd!)
+        : await _repo.getAll();
 
     final groups = <String, List<HistoryTransaction>>{};
     final groupOrder = <String>[];
@@ -94,6 +103,57 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     _loadData();
   }
 
+  Future<void> _editTransaction(int? id) async {
+    if (id == null) return;
+    final result = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => AddTransactionScreen(editId: id)),
+    );
+    if (result == true) _loadData();
+  }
+
+  Future<void> _pickDateRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      initialDateRange: _filterStart != null && _filterEnd != null
+          ? DateTimeRange(start: _filterStart!, end: _filterEnd!)
+          : DateTimeRange(
+              start: DateTime(now.year, now.month, 1),
+              end: now,
+            ),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: Theme.of(context).colorScheme.copyWith(
+                  primary: AppColors.primary,
+                ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (picked == null) return;
+
+    setState(() {
+      _filterStart = picked.start;
+      _filterEnd = picked.end;
+      _loading = true;
+    });
+    _loadData();
+  }
+
+  void _clearDateFilter() {
+    setState(() {
+      _filterStart = null;
+      _filterEnd = null;
+      _loading = true;
+    });
+    _loadData();
+  }
+
   String _dateLabel(DateTime date) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -115,15 +175,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     return '$h:$minute $period';
   }
 
-  String _formatCurrency(double amount) {
-    if (amount >= 1000) {
-      return '\$${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',')}';
-    }
-    return '\$${amount.toStringAsFixed(2)}';
-  }
-
   @override
   Widget build(BuildContext context) {
+    final appState = AppState.of(context);
+
     List<HistoryTransaction> applyFilter(List<HistoryTransaction> items) {
       return switch (_filter) {
         HistoryFilter.all => items,
@@ -162,7 +217,11 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                 child: const Icon(Icons.delete_outline, color: AppColors.error),
               ),
               onDismissed: (_) => _deleteTransaction(tx.id),
-              child: HistoryTransactionTile(transaction: tx),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _editTransaction(tx.id),
+                child: HistoryTransactionTile(transaction: tx),
+              ),
             ),
             const SizedBox(height: 12),
           ],
@@ -172,6 +231,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     }
 
     final balance = _monthIncome - _monthExpense;
+    final hasDateFilter = _filterStart != null && _filterEnd != null;
 
     return Scaffold(
       body: SafeArea(
@@ -188,7 +248,6 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                           IconButton(
                             onPressed: () => Navigator.of(context).pop(),
                             icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                            color: AppColors.textPrimary,
                           )
                         else
                           const SizedBox(width: 48),
@@ -203,26 +262,59 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () {},
-                          icon: const Icon(Icons.filter_alt_outlined),
-                          color: AppColors.textPrimary,
+                          onPressed: _pickDateRange,
+                          icon: Icon(
+                            hasDateFilter ? Icons.filter_alt : Icons.filter_alt_outlined,
+                            color: hasDateFilter ? AppColors.primary : null,
+                          ),
                         ),
                       ],
                     ),
+                    if (hasDateFilter)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${_dateLabel(_filterStart!)} – ${_dateLabel(_filterEnd!)}',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: _clearDateFilter,
+                                    child: const Icon(Icons.close, size: 16, color: AppColors.primary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     const SizedBox(height: 10),
                     MonthOverviewCard(
-                      monthLabel: 'This Month',
-                      balanceText: _formatCurrency(balance),
-                      incomeText: _formatCurrency(_monthIncome),
-                      expenseText: _formatCurrency(_monthExpense),
+                      monthLabel: hasDateFilter ? 'Filtered Period' : 'This Month',
+                      balanceText: appState.formatCompact(balance),
+                      incomeText: appState.formatCompact(_monthIncome),
+                      expenseText: appState.formatCompact(_monthExpense),
                     ),
                     const SizedBox(height: 14),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 0),
-                      child: FilterTabs(
-                        value: _filter,
-                        onChanged: (v) => setState(() => _filter = v),
-                      ),
+                    FilterTabs(
+                      value: _filter,
+                      onChanged: (v) => setState(() => _filter = v),
                     ),
                     const SizedBox(height: 16),
                     if (_groupOrder.isEmpty)

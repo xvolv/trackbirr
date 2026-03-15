@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/app_state.dart';
 import '../../app/theme/app_colors.dart';
 import '../../data/category_registry.dart';
 import '../../data/transaction_repository.dart';
@@ -17,10 +18,10 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
   @override
-  State<DashboardScreen> createState() => _DashboardScreenState();
+  State<DashboardScreen> createState() => DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class DashboardScreenState extends State<DashboardScreen> {
   final _repo = TransactionRepository.instance;
 
   double _totalIncome = 0;
@@ -28,12 +29,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<DashboardTransaction> _recentTransactions = [];
   List<double> _chartValues = [0, 0, 0, 0, 0, 0, 0];
   List<String> _chartLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  List<int?> _recentIds = [];
 
   @override
   void initState() {
     super.initState();
     _loadData();
   }
+
+  void refresh() => _loadData();
 
   Future<void> _loadData() async {
     final now = DateTime.now();
@@ -63,6 +67,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }).toList();
 
+    final recentIds = recent.map((tx) => tx.id).toList();
+
     // Daily expense chart for last 7 days
     final weekStart = now.subtract(const Duration(days: 6));
     final dailyTotals = await _repo.getDailyTotals(weekStart, now);
@@ -82,6 +88,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _totalIncome = income;
       _totalExpense = expense;
       _recentTransactions = recentTx;
+      _recentIds = recentIds;
       _chartValues = values;
       _chartLabels = labels;
     });
@@ -98,13 +105,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return '${date.month}/${date.day}';
   }
 
-  String _formatCurrency(double amount) {
-    if (amount >= 1000) {
-      return '\$${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',')}';
-    }
-    return '\$${amount.toStringAsFixed(2)}';
-  }
-
   Future<void> _navigateToAddTransaction() async {
     final result = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
@@ -114,8 +114,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _navigateToEditTransaction(int index) async {
+    final id = _recentIds[index];
+    if (id == null) return;
+
+    final result = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => AddTransactionScreen(editId: id)),
+    );
+    if (result == true) {
+      _loadData();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final appState = AppState.of(context);
     final balance = _totalIncome - _totalExpense;
 
     return Scaffold(
@@ -147,6 +160,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             end: Alignment.bottomRight,
                           ),
                         ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          appState.profileInitials,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -163,7 +185,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         );
                       },
                       icon: const Icon(Icons.notifications_none_rounded),
-                      color: AppColors.textPrimary,
                     ),
                   ],
                 ),
@@ -172,9 +193,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: BalanceCard(
                   balanceLabel: 'Total Balance',
-                  balanceText: _formatCurrency(balance),
-                  incomeText: _formatCurrency(_totalIncome),
-                  expenseText: _formatCurrency(_totalExpense),
+                  balanceText: appState.formatCompact(balance),
+                  incomeText: appState.formatCompact(_totalIncome),
+                  expenseText: appState.formatCompact(_totalExpense),
                 ),
               ),
               const SizedBox(height: 14),
@@ -188,7 +209,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         iconColor: AppColors.success,
                         icon: Icons.arrow_upward_rounded,
                         label: 'Income',
-                        value: _formatCurrency(_totalIncome),
+                        value: appState.formatCompact(_totalIncome),
                         deltaText: 'This month',
                         valueColor: AppColors.success,
                         deltaColor: AppColors.success,
@@ -201,7 +222,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         iconColor: AppColors.error,
                         icon: Icons.arrow_downward_rounded,
                         label: 'Expenses',
-                        value: _formatCurrency(_totalExpense),
+                        value: appState.formatCompact(_totalExpense),
                         deltaText: 'This month',
                         valueColor: AppColors.error,
                         deltaColor: AppColors.error,
@@ -253,9 +274,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(32),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: Theme.of(context).cardTheme.color,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.divider),
+                      border: Border.all(color: Theme.of(context).dividerColor),
                     ),
                     child: Column(
                       children: [
@@ -284,8 +305,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
                     children: [
-                      for (final tx in _recentTransactions) ...[
-                        RecentTransactionTile(transaction: tx),
+                      for (var i = 0; i < _recentTransactions.length; i++) ...[
+                        InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _navigateToEditTransaction(i),
+                          child: RecentTransactionTile(transaction: _recentTransactions[i]),
+                        ),
                         const SizedBox(height: 12),
                       ],
                     ],

@@ -22,24 +22,50 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   HomeTab _tab = HomeTab.dashboard;
 
+  final _dashboardKey = GlobalKey<DashboardScreenState>();
+  final _historyKey = GlobalKey<TransactionHistoryScreenState>();
+  final _reportsKey = GlobalKey<ReportsScreenState>();
+  final _settingsKey = GlobalKey<SettingsScreenState>();
+
   int get _index => _tab.index;
+
+  void _onTabChanged(int i) {
+    final newTab = HomeTab.values[i];
+    setState(() => _tab = newTab);
+
+    // Refresh the selected tab's data
+    switch (newTab) {
+      case HomeTab.dashboard:
+        _dashboardKey.currentState?.refresh();
+        break;
+      case HomeTab.history:
+        _historyKey.currentState?.refresh();
+        break;
+      case HomeTab.reports:
+        _reportsKey.currentState?.refresh();
+        break;
+      case HomeTab.settings:
+        _settingsKey.currentState?.refresh();
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(
         index: _index,
-        children: const [
-          DashboardScreen(),
-          TransactionHistoryScreen(showBack: false),
-          ReportsScreen(showBack: false),
-          SettingsScreen(showBack: false),
+        children: [
+          DashboardScreen(key: _dashboardKey),
+          TransactionHistoryScreen(key: _historyKey, showBack: false),
+          ReportsScreen(key: _reportsKey, showBack: false),
+          SettingsScreen(key: _settingsKey, showBack: false),
         ],
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _index,
         type: BottomNavigationBarType.fixed,
-        onTap: (i) => setState(() => _tab = HomeTab.values[i]),
+        onTap: _onTabChanged,
         selectedItemColor: const Color(0xFF6C63FF),
         unselectedItemColor: const Color(0xFF9E9E9E),
         items: const [
