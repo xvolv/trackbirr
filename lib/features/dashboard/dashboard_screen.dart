@@ -58,8 +58,8 @@ class DashboardScreenState extends State<DashboardScreen> {
         title: tx.note.isNotEmpty ? tx.note : cat.label,
         subtitle: '${cat.label} • $timeAgo',
         amountText: tx.isIncome
-            ? '+\$${tx.amount.toStringAsFixed(2)}'
-            : '-\$${tx.amount.toStringAsFixed(2)}',
+            ? '+ETB ${tx.amount.toStringAsFixed(2)}'
+            : '-ETB ${tx.amount.toStringAsFixed(2)}',
         isIncome: tx.isIncome,
         icon: cat.icon,
         iconBg: cat.bg,

@@ -25,36 +25,50 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
   HistoryFilter _filter = HistoryFilter.all;
 
-  double _monthIncome = 0;
-  double _monthExpense = 0;
+  // Month/year navigation
+  late int _selectedYear;
+  late int _selectedMonth; // 0 = All months
+
+  double _periodIncome = 0;
+  double _periodExpense = 0;
 
   final Map<String, List<HistoryTransaction>> _groups = {};
   final List<String> _groupOrder = [];
   bool _loading = true;
 
-  // Date range filter
-  DateTime? _filterStart;
-  DateTime? _filterEnd;
+  static const _monthNames = [
+    'All', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
 
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _selectedYear = now.year;
+    _selectedMonth = now.month;
     _loadData();
   }
 
   void refresh() => _loadData();
 
   Future<void> _loadData() async {
-    final now = DateTime.now();
-    final monthStart = DateTime(now.year, now.month, 1);
-    final monthEnd = DateTime(now.year, now.month + 1, 0);
+    DateTime start;
+    DateTime end;
 
-    final income = await _repo.getTotalIncome(start: monthStart, end: monthEnd);
-    final expense = await _repo.getTotalExpense(start: monthStart, end: monthEnd);
+    if (_selectedMonth == 0) {
+      // All months of the selected year
+      start = DateTime(_selectedYear, 1, 1);
+      end = DateTime(_selectedYear, 12, 31, 23, 59, 59);
+    } else {
+      start = DateTime(_selectedYear, _selectedMonth, 1);
+      end = DateTime(_selectedYear, _selectedMonth + 1, 0, 23, 59, 59);
+    }
 
-    final all = _filterStart != null && _filterEnd != null
-        ? await _repo.getByDateRange(_filterStart!, _filterEnd!)
-        : await _repo.getAll();
+    final income = await _repo.getTotalIncome(start: start, end: end);
+    final expense = await _repo.getTotalExpense(start: start, end: end);
+
+    final all = await _repo.getByDateRange(start, end);
 
     final groups = <String, List<HistoryTransaction>>{};
     final groupOrder = <String>[];
@@ -68,8 +82,8 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         title: tx.note.isNotEmpty ? tx.note : cat.label,
         subtitle: '${cat.label} • ${_timeOfDay(tx.date)}',
         amountText: tx.isIncome
-            ? '+\$${tx.amount.toStringAsFixed(2)}'
-            : '-\$${tx.amount.toStringAsFixed(2)}',
+            ? '+ETB ${tx.amount.toStringAsFixed(2)}'
+            : '-ETB ${tx.amount.toStringAsFixed(2)}',
         isIncome: tx.isIncome,
         icon: cat.icon,
         iconBg: cat.bg,
@@ -85,8 +99,8 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
     if (!mounted) return;
     setState(() {
-      _monthIncome = income;
-      _monthExpense = expense;
+      _periodIncome = income;
+      _periodExpense = expense;
       _groups
         ..clear()
         ..addAll(groups);
@@ -111,47 +125,102 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     if (result == true) _loadData();
   }
 
-  Future<void> _pickDateRange() async {
-    final now = DateTime.now();
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      initialDateRange: _filterStart != null && _filterEnd != null
-          ? DateTimeRange(start: _filterStart!, end: _filterEnd!)
-          : DateTimeRange(
-              start: DateTime(now.year, now.month, 1),
-              end: now,
-            ),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-                  primary: AppColors.primary,
-                ),
-          ),
-          child: child!,
-        );
-      },
-    );
-
-    if (picked == null) return;
-
+  void _prevMonth() {
     setState(() {
-      _filterStart = picked.start;
-      _filterEnd = picked.end;
+      if (_selectedMonth == 0) {
+        // "All" → go to December of previous year
+        _selectedYear--;
+        _selectedMonth = 12;
+      } else if (_selectedMonth == 1) {
+        _selectedMonth = 0; // "All" of current year
+      } else {
+        _selectedMonth--;
+      }
       _loading = true;
     });
     _loadData();
   }
 
-  void _clearDateFilter() {
+  void _nextMonth() {
+    final now = DateTime.now();
     setState(() {
-      _filterStart = null;
-      _filterEnd = null;
+      if (_selectedMonth == 0) {
+        // "All" → go to January of next year
+        _selectedMonth = 1;
+        _selectedYear++;
+      } else if (_selectedMonth == 12) {
+        _selectedMonth = 0; // go to "All" of same year
+      } else {
+        // Don't go past current month
+        if (_selectedYear == now.year && _selectedMonth >= now.month) return;
+        _selectedMonth++;
+      }
       _loading = true;
     });
     _loadData();
+  }
+
+  void _pickYear() async {
+    final now = DateTime.now();
+    // Build a list of years from the earliest transaction year to now
+    final years = List<int>.generate(now.year - 2020 + 1, (i) => 2020 + i).reversed.toList();
+
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              Container(
+                width: 40, height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Select Year',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              ...years.map((year) => ListTile(
+                title: Text('$year', textAlign: TextAlign.center),
+                trailing: year == _selectedYear
+                    ? const Icon(Icons.check_circle, color: AppColors.primary)
+                    : null,
+                onTap: () => Navigator.pop(context, year),
+              )),
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (picked != null && picked != _selectedYear) {
+      setState(() {
+        _selectedYear = picked;
+        _loading = true;
+      });
+      _loadData();
+    }
+  }
+
+  String get _periodLabel {
+    if (_selectedMonth == 0) return '$_selectedYear (All)';
+    return '${_monthNames[_selectedMonth]} $_selectedYear';
+  }
+
+  int get _transactionCount {
+    int count = 0;
+    for (final list in _groups.values) {
+      count += list.length;
+    }
+    return count;
   }
 
   String _dateLabel(DateTime date) {
@@ -163,8 +232,7 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     if (diff == 0) return 'Today';
     if (diff == 1) return 'Yesterday';
 
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+    return '${_monthNames[date.month]} ${date.day}, ${date.year}';
   }
 
   String _timeOfDay(DateTime date) {
@@ -230,19 +298,18 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
       );
     }
 
-    final balance = _monthIncome - _monthExpense;
-    final hasDateFilter = _filterStart != null && _filterEnd != null;
+    final balance = _periodIncome - _periodExpense;
 
     return Scaffold(
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
-            : SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+            : Column(
+                children: [
+                  // Header
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                    child: Row(
                       children: [
                         if (widget.showBack)
                           IconButton(
@@ -261,87 +328,163 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                                 ),
                           ),
                         ),
-                        IconButton(
-                          onPressed: _pickDateRange,
-                          icon: Icon(
-                            hasDateFilter ? Icons.filter_alt : Icons.filter_alt_outlined,
-                            color: hasDateFilter ? AppColors.primary : null,
-                          ),
-                        ),
+                        const SizedBox(width: 48),
                       ],
                     ),
-                    if (hasDateFilter)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  ),
+
+                  // Month/Year selector
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: _prevMonth,
+                          icon: const Icon(Icons.chevron_left_rounded, size: 28),
+                        ),
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: _pickYear,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(20),
+                                color: AppColors.primary.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                              child: Column(
                                 children: [
                                   Text(
-                                    '${_dateLabel(_filterStart!)} – ${_dateLabel(_filterEnd!)}',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.primary,
-                                    ),
+                                    _periodLabel,
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 16,
+                                          color: AppColors.primary,
+                                        ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  InkWell(
-                                    onTap: _clearDateFilter,
-                                    child: const Icon(Icons.close, size: 16, color: AppColors.primary),
+                                  Text(
+                                    '$_transactionCount transactions',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                          color: AppColors.textTertiary,
+                                          fontSize: 12,
+                                        ),
                                   ),
                                 ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    const SizedBox(height: 10),
-                    MonthOverviewCard(
-                      monthLabel: hasDateFilter ? 'Filtered Period' : 'This Month',
-                      balanceText: appState.formatCompact(balance),
-                      incomeText: appState.formatCompact(_monthIncome),
-                      expenseText: appState.formatCompact(_monthExpense),
+                        IconButton(
+                          onPressed: _nextMonth,
+                          icon: const Icon(Icons.chevron_right_rounded, size: 28),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 14),
-                    FilterTabs(
+                  ),
+
+                  // Month tabs (quick month jump)
+                  SizedBox(
+                    height: 38,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: 13, // "All" + 12 months
+                      itemBuilder: (context, index) {
+                        final selected = _selectedMonth == index;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () {
+                              setState(() {
+                                _selectedMonth = index;
+                                _loading = true;
+                              });
+                              _loadData();
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                gradient: selected
+                                    ? const LinearGradient(
+                                        colors: [AppColors.primary, Color(0xFF5B54E8)],
+                                      )
+                                    : null,
+                                border: selected
+                                    ? null
+                                    : Border.all(color: Theme.of(context).dividerColor),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                _monthNames[index],
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: selected ? Colors.white : AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  // Overview card
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: MonthOverviewCard(
+                      monthLabel: _periodLabel,
+                      balanceText: appState.formatCompact(balance),
+                      incomeText: appState.formatCompact(_periodIncome),
+                      expenseText: appState.formatCompact(_periodExpense),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Type filter
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: FilterTabs(
                       value: _filter,
                       onChanged: (v) => setState(() => _filter = v),
                     ),
-                    const SizedBox(height: 16),
-                    if (_groupOrder.isEmpty)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 40),
-                          child: Column(
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Transaction list
+                  Expanded(
+                    child: _groupOrder.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.receipt_long_outlined, size: 48, color: AppColors.textTertiary),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'No transactions for $_periodLabel',
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                        color: AppColors.textSecondary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
                             children: [
-                              Icon(Icons.receipt_long_outlined, size: 48, color: AppColors.textTertiary),
-                              const SizedBox(height: 12),
-                              Text(
-                                'No transactions yet',
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                      color: AppColors.textSecondary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
+                              for (final label in _groupOrder)
+                                group(label, _groups[label]!),
                             ],
                           ),
-                        ),
-                      )
-                    else
-                      for (final label in _groupOrder)
-                        group(label, _groups[label]!),
-                    const SizedBox(height: 80),
-                  ],
-                ),
+                  ),
+                ],
               ),
       ),
     );

@@ -84,6 +84,7 @@ class SettingsScreenState extends State<SettingsScreen> {
     final appState = AppState.of(context);
 
     final currencies = [
+      ('ETB', 'Ethiopian Birr (ETB)'),
       ('\$', 'US Dollar (USD)'),
       ('€', 'Euro (EUR)'),
       ('£', 'British Pound (GBP)'),
@@ -178,6 +179,7 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   String _currencyLabel(String symbol) {
     final map = {
+      'ETB': 'ETB',
       '\$': 'USD',
       '€': 'EUR',
       '£': 'GBP',

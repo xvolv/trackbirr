@@ -287,7 +287,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Text(
-                      '\$',
+                      'ETB',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                             fontSize: 32,
                             fontWeight: FontWeight.w600,

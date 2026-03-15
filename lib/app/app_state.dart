@@ -9,7 +9,7 @@ class AppSettings extends ChangeNotifier {
   final _db = SettingsRepository.instance;
 
   bool isDarkMode = false;
-  String currencySymbol = '\$';
+  String currencySymbol = 'ETB';
   String profileName = 'User';
   String profileEmail = '';
   bool loaded = false;
@@ -43,6 +43,8 @@ class AppSettings extends ChangeNotifier {
     _db.setProfileEmail(email);
   }
 
+  String get _currencyPrefix => currencySymbol.length > 1 ? '$currencySymbol ' : currencySymbol;
+
   String formatAmount(double amount) {
     final formatted = amount.toStringAsFixed(2);
     final parts = formatted.split('.');
@@ -50,7 +52,7 @@ class AppSettings extends ChangeNotifier {
       RegExp(r'\B(?=(\d{3})+(?!\d))'),
       (m) => ',',
     );
-    return '$currencySymbol$intPart.${parts[1]}';
+    return '$_currencyPrefix$intPart.${parts[1]}';
   }
 
   String formatCompact(double amount) {
@@ -59,9 +61,9 @@ class AppSettings extends ChangeNotifier {
         RegExp(r'\B(?=(\d{3})+(?!\d))'),
         (m) => ',',
       );
-      return '$currencySymbol$intStr';
+      return '$_currencyPrefix$intStr';
     }
-    return '$currencySymbol${amount.toStringAsFixed(2)}';
+    return '$_currencyPrefix${amount.toStringAsFixed(2)}';
   }
 
   String get profileInitials {

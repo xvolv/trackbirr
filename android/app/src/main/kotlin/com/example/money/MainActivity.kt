@@ -74,7 +74,6 @@ class MainActivity : FlutterActivity() {
 
             if (result != null) {
                 if (granted) {
-                    // If this was a getSms call, return the SMS data
                     result.success(readSms())
                 } else {
                     result.error("PERMISSION_DENIED", "SMS permission denied", null)
@@ -99,26 +98,18 @@ class MainActivity : FlutterActivity() {
             val addressIndex = it.getColumnIndex("address")
             val dateIndex = it.getColumnIndex("date")
 
-            var count = 0
-            while (it.moveToNext() && count < 500) {
+            while (it.moveToNext()) {
                 val body = it.getString(bodyIndex) ?: continue
                 val address = it.getString(addressIndex) ?: ""
                 val date = it.getLong(dateIndex)
 
-                // Only include messages that might be bank transactions
-                val lower = body.lowercase()
-                if (lower.contains("etb") ||
-                    lower.contains("telebirr") ||
-                    lower.contains("cbe")) {
-                    smsList.add(
-                        mapOf(
-                            "body" to body,
-                            "address" to address,
-                            "date" to date
-                        )
+                smsList.add(
+                    mapOf(
+                        "body" to body,
+                        "address" to address,
+                        "date" to date
                     )
-                }
-                count++
+                )
             }
         }
 

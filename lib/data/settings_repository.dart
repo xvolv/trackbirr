@@ -40,7 +40,7 @@ class SettingsRepository {
   Future<bool> getDarkMode() => getBool('dark_mode');
   Future<void> setDarkMode(bool v) => setBool('dark_mode', v);
 
-  Future<String> getCurrency() async => (await get('currency')) ?? '\$';
+  Future<String> getCurrency() async => (await get('currency')) ?? 'ETB';
   Future<void> setCurrency(String v) => set('currency', v);
 
   Future<String> getProfileName() async => (await get('profile_name')) ?? 'User';

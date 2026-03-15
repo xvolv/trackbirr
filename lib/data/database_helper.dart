@@ -19,7 +19,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE transactions (
@@ -37,6 +37,11 @@ class DatabaseHelper {
             value TEXT NOT NULL
           )
         ''');
+        await db.execute('''
+          CREATE TABLE imported_sms (
+            sms_hash TEXT PRIMARY KEY
+          )
+        ''');
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -44,6 +49,13 @@ class DatabaseHelper {
             CREATE TABLE IF NOT EXISTS settings (
               key TEXT PRIMARY KEY,
               value TEXT NOT NULL
+            )
+          ''');
+        }
+        if (oldVersion < 3) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS imported_sms (
+              sms_hash TEXT PRIMARY KEY
             )
           ''');
         }

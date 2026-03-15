@@ -47,6 +47,32 @@ class TransactionRepository {
     return rows.map(Transaction.fromMap).toList();
   }
 
+  // ─── SMS deduplication ──────────────────────────────────
+
+  /// Generate a fingerprint for an SMS message.
+  static String smsHash(String body, DateTime date) {
+    // Use body length + date millis + first 100 chars hashCode for uniqueness
+    final prefix = body.length > 100 ? body.substring(0, 100) : body;
+    return '${date.millisecondsSinceEpoch}_${body.length}_${prefix.hashCode}';
+  }
+
+  /// Mark an SMS as imported.
+  Future<void> markSmsImported(String hash) async {
+    final db = await _db;
+    await db.insert(
+      'imported_sms',
+      {'sms_hash': hash},
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+  }
+
+  /// Get all imported SMS hashes.
+  Future<Set<String>> getImportedHashes() async {
+    final db = await _db;
+    final rows = await db.query('imported_sms');
+    return rows.map((r) => r['sms_hash'] as String).toSet();
+  }
+
   /// Get transactions within a date range (inclusive).
   Future<List<Transaction>> getByDateRange(DateTime start, DateTime end) async {
     final db = await _db;

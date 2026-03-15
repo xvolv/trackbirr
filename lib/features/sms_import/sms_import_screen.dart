@@ -16,6 +16,7 @@ class _SmsImportScreenState extends State<SmsImportScreen> {
   final _repo = TransactionRepository.instance;
 
   List<ParsedSms> _parsed = [];
+  List<String> _hashes = [];  // hash for each _parsed entry
   Set<int> _selected = {};
   bool _loading = true;
   String? _error;
@@ -61,20 +62,29 @@ class _SmsImportScreenState extends State<SmsImportScreen> {
 
     try {
       final messages = await SmsService.getSms();
+      final importedHashes = await _repo.getImportedHashes();
 
       final parsed = <ParsedSms>[];
+      final hashes = <String>[];
+
       for (final msg in messages) {
         if (msg.body.isEmpty) continue;
+
+        // Generate hash and skip if already imported
+        final hash = TransactionRepository.smsHash(msg.body, msg.date);
+        if (importedHashes.contains(hash)) continue;
 
         final result = SmsParser.parse(msg.body, messageDate: msg.date);
         if (result != null) {
           parsed.add(result);
+          hashes.add(hash);
         }
       }
 
       if (!mounted) return;
       setState(() {
         _parsed = parsed;
+        _hashes = hashes;
         _selected = Set<int>.from(List.generate(parsed.length, (i) => i));
         _loading = false;
       });
@@ -97,6 +107,8 @@ class _SmsImportScreenState extends State<SmsImportScreen> {
       for (final index in _selected) {
         final sms = _parsed[index];
         await _repo.insert(sms.toTransaction());
+        // Mark this SMS as imported so it won't show up next time
+        await _repo.markSmsImported(_hashes[index]);
         count++;
       }
 
