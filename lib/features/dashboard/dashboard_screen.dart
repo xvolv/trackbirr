@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../add_transaction/add_transaction_screen.dart';
+import '../reports/reports_screen.dart';
+import '../transaction_history/transaction_history_screen.dart';
 import 'models/dashboard_transaction.dart';
 import 'widgets/balance_card.dart';
 import 'widgets/recent_transaction_tile.dart';
@@ -83,7 +85,11 @@ class DashboardScreen extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      onPressed: () {},
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const ReportsScreen()),
+                        );
+                      },
                       icon: const Icon(Icons.notifications_none_rounded),
                       color: AppColors.textPrimary,
                     ),
@@ -151,7 +157,11 @@ class DashboardScreen extends StatelessWidget {
                       ),
                     ),
                     TextButton(
-                      onPressed: () {},
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const TransactionHistoryScreen()),
+                        );
+                      },
                       child: const Text(
                         'See All',
                         style: TextStyle(color: AppColors.primary),
