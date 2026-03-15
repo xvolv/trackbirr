@@ -77,6 +77,13 @@ class CategoryRegistry {
       fg: Color(0xFF1565C0),
     ),
     CategoryInfo(
+      id: 'transfer',
+      label: 'Transfer',
+      icon: Icons.swap_horiz_rounded,
+      bg: Color(0xFFE8EAF6),
+      fg: Color(0xFF3949AB),
+    ),
+    CategoryInfo(
       id: 'other',
       label: 'Other',
       icon: Icons.more_horiz,

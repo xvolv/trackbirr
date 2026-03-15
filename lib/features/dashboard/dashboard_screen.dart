@@ -5,7 +5,7 @@ import '../../app/theme/app_colors.dart';
 import '../../data/category_registry.dart';
 import '../../data/transaction_repository.dart';
 import '../add_transaction/add_transaction_screen.dart';
-import '../reports/reports_screen.dart';
+import '../sms_import/sms_import_screen.dart';
 import '../settings/settings_screen.dart';
 import '../transaction_history/transaction_history_screen.dart';
 import 'models/dashboard_transaction.dart';
@@ -179,12 +179,14 @@ class DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     IconButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const ReportsScreen()),
+                      onPressed: () async {
+                        final result = await Navigator.of(context).push<bool>(
+                          MaterialPageRoute(builder: (_) => const SmsImportScreen()),
                         );
+                        if (result == true) _loadData();
                       },
-                      icon: const Icon(Icons.notifications_none_rounded),
+                      icon: const Icon(Icons.sms_outlined),
+                      tooltip: 'Import from SMS',
                     ),
                   ],
                 ),

@@ -2,40 +2,49 @@ import 'package:flutter/material.dart';
 
 import '../data/settings_repository.dart';
 
-class AppState extends InheritedWidget {
-  final bool isDarkMode;
-  final String currencySymbol;
-  final String profileName;
-  final String profileEmail;
-  final void Function(bool) setDarkMode;
-  final void Function(String) setCurrency;
-  final void Function(String name, String email) setProfile;
-  final VoidCallback refreshAll;
+/// Global app settings using ChangeNotifier.
+/// Lives above MaterialApp (for theme), and is injected below
+/// the navigator via MaterialApp.builder so all routes can access it.
+class AppSettings extends ChangeNotifier {
+  final _db = SettingsRepository.instance;
 
-  const AppState({
-    super.key,
-    required super.child,
-    required this.isDarkMode,
-    required this.currencySymbol,
-    required this.profileName,
-    required this.profileEmail,
-    required this.setDarkMode,
-    required this.setCurrency,
-    required this.setProfile,
-    required this.refreshAll,
-  });
+  bool isDarkMode = false;
+  String currencySymbol = '\$';
+  String profileName = 'User';
+  String profileEmail = '';
+  bool loaded = false;
 
-  static AppState of(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<AppState>()!;
+  Future<void> load() async {
+    isDarkMode = await _db.getDarkMode();
+    currencySymbol = await _db.getCurrency();
+    profileName = await _db.getProfileName();
+    profileEmail = await _db.getProfileEmail();
+    loaded = true;
+    notifyListeners();
   }
 
-  static AppState? maybeOf(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<AppState>();
+  void setDarkMode(bool v) {
+    isDarkMode = v;
+    notifyListeners();
+    _db.setDarkMode(v);
+  }
+
+  void setCurrency(String v) {
+    currencySymbol = v;
+    notifyListeners();
+    _db.setCurrency(v);
+  }
+
+  void setProfile(String name, String email) {
+    profileName = name;
+    profileEmail = email;
+    notifyListeners();
+    _db.setProfileName(name);
+    _db.setProfileEmail(email);
   }
 
   String formatAmount(double amount) {
     final formatted = amount.toStringAsFixed(2);
-    // Add thousands separators
     final parts = formatted.split('.');
     final intPart = parts[0].replaceAllMapped(
       RegExp(r'\B(?=(\d{3})+(?!\d))'),
@@ -61,100 +70,19 @@ class AppState extends InheritedWidget {
     if (parts.length == 1) return parts.first[0].toUpperCase();
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
-
-  @override
-  bool updateShouldNotify(AppState oldWidget) {
-    return isDarkMode != oldWidget.isDarkMode ||
-        currencySymbol != oldWidget.currencySymbol ||
-        profileName != oldWidget.profileName ||
-        profileEmail != oldWidget.profileEmail;
-  }
 }
 
-class AppStateWidget extends StatefulWidget {
-  final Widget child;
+/// InheritedWidget to provide AppSettings to the widget tree.
+/// Placed inside MaterialApp.builder so all routes can access it.
+class AppState extends InheritedNotifier<AppSettings> {
+  const AppState({
+    super.key,
+    required AppSettings settings,
+    required super.child,
+  }) : super(notifier: settings);
 
-  const AppStateWidget({super.key, required this.child});
-
-  @override
-  State<AppStateWidget> createState() => AppStateWidgetState();
-}
-
-class AppStateWidgetState extends State<AppStateWidget> {
-  final _settings = SettingsRepository.instance;
-
-  bool _isDarkMode = false;
-  String _currency = '\$';
-  String _profileName = 'User';
-  String _profileEmail = '';
-  bool _loaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadSettings();
-  }
-
-  Future<void> _loadSettings() async {
-    final dark = await _settings.getDarkMode();
-    final currency = await _settings.getCurrency();
-    final name = await _settings.getProfileName();
-    final email = await _settings.getProfileEmail();
-
-    if (!mounted) return;
-    setState(() {
-      _isDarkMode = dark;
-      _currency = currency;
-      _profileName = name;
-      _profileEmail = email;
-      _loaded = true;
-    });
-  }
-
-  void _setDarkMode(bool value) {
-    setState(() => _isDarkMode = value);
-    _settings.setDarkMode(value);
-  }
-
-  void _setCurrency(String value) {
-    setState(() => _currency = value);
-    _settings.setCurrency(value);
-  }
-
-  void _setProfile(String name, String email) {
-    setState(() {
-      _profileName = name;
-      _profileEmail = email;
-    });
-    _settings.setProfileName(name);
-    _settings.setProfileEmail(email);
-  }
-
-  void _refreshAll() {
-    // Triggers rebuild of all children
-    setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_loaded) {
-      return const MaterialApp(
-        home: Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
-      );
-    }
-
-    return AppState(
-      isDarkMode: _isDarkMode,
-      currencySymbol: _currency,
-      profileName: _profileName,
-      profileEmail: _profileEmail,
-      setDarkMode: _setDarkMode,
-      setCurrency: _setCurrency,
-      setProfile: _setProfile,
-      refreshAll: _refreshAll,
-      child: widget.child,
-    );
+  static AppSettings of(BuildContext context) {
+    final widget = context.dependOnInheritedWidgetOfExactType<AppState>();
+    return widget!.notifier!;
   }
 }

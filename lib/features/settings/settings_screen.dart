@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../app/app_state.dart';
 import '../../app/theme/app_colors.dart';
 import '../../data/transaction_repository.dart';
+import '../sms_import/sms_import_screen.dart';
 import 'widgets/profile_card.dart';
 import 'widgets/settings_nav_tile.dart';
 import 'widgets/settings_section_header.dart';
@@ -25,57 +26,58 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _editProfile() async {
     final appState = AppState.of(context);
-    final nameController = TextEditingController(text: appState.profileName);
-    final emailController = TextEditingController(text: appState.profileEmail);
 
-    final result = await showDialog<bool>(
+    final result = await showDialog<Map<String, String>>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit Profile'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(
-                labelText: 'Name',
-                border: OutlineInputBorder(),
+      builder: (dialogContext) {
+        final nameController = TextEditingController(text: appState.profileName);
+        final emailController = TextEditingController(text: appState.profileEmail);
+
+        return AlertDialog(
+          title: const Text('Edit Profile'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Name',
+                  border: OutlineInputBorder(),
+                ),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: emailController,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  border: OutlineInputBorder(),
+                ),
+                keyboardType: TextInputType.emailAddress,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: emailController,
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.emailAddress,
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, {
+                  'name': nameController.text.trim(),
+                  'email': emailController.text.trim(),
+                });
+              },
+              child: const Text('Save'),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
-    if (result == true) {
-      final name = nameController.text.trim();
-      final email = emailController.text.trim();
-      if (name.isNotEmpty) {
-        appState.setProfile(name, email);
-      }
+    if (result != null && result['name']!.isNotEmpty) {
+      appState.setProfile(result['name']!, result['email']!);
     }
-
-    nameController.dispose();
-    emailController.dispose();
   }
 
   Future<void> _pickCurrency() async {
@@ -99,56 +101,72 @@ class SettingsScreenState extends State<SettingsScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
+      isScrollControlled: true,
       builder: (context) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 8),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Select Currency',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              for (final (symbol, label) in currencies)
-                ListTile(
-                  leading: Container(
+        return DraggableScrollableSheet(
+          initialChildSize: 0.6,
+          maxChildSize: 0.85,
+          minChildSize: 0.3,
+          expand: false,
+          builder: (context, scrollController) {
+            return SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  Container(
                     width: 40,
-                    height: 40,
+                    height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      symbol,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                      ),
+                      color: AppColors.divider,
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
-                  title: Text(label),
-                  trailing: appState.currencySymbol == symbol
-                      ? const Icon(Icons.check_circle, color: AppColors.primary)
-                      : null,
-                  onTap: () => Navigator.pop(context, symbol),
-                ),
-              const SizedBox(height: 16),
-            ],
-          ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Select Currency',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.builder(
+                      controller: scrollController,
+                      itemCount: currencies.length,
+                      itemBuilder: (context, index) {
+                        final (symbol, label) = currencies[index];
+                        return ListTile(
+                          leading: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              symbol,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                          title: Text(label),
+                          trailing: appState.currencySymbol == symbol
+                              ? const Icon(Icons.check_circle, color: AppColors.primary)
+                              : null,
+                          onTap: () => Navigator.pop(context, symbol),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -160,16 +178,16 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   String _currencyLabel(String symbol) {
     final map = {
-      '\$': 'US Dollar (USD)',
-      '€': 'Euro (EUR)',
-      '£': 'British Pound (GBP)',
-      '¥': 'Japanese Yen (JPY)',
-      '₹': 'Indian Rupee (INR)',
-      '₽': 'Russian Ruble (RUB)',
-      '₩': 'Korean Won (KRW)',
-      'A\$': 'Australian Dollar (AUD)',
-      'C\$': 'Canadian Dollar (CAD)',
-      'Fr': 'Swiss Franc (CHF)',
+      '\$': 'USD',
+      '€': 'EUR',
+      '£': 'GBP',
+      '¥': 'JPY',
+      '₹': 'INR',
+      '₽': 'RUB',
+      '₩': 'KRW',
+      'A\$': 'AUD',
+      'C\$': 'CAD',
+      'Fr': 'CHF',
     };
     return map[symbol] ?? symbol;
   }
@@ -187,7 +205,6 @@ class SettingsScreenState extends State<SettingsScreen> {
         return;
       }
 
-      // Build CSV
       final buffer = StringBuffer();
       buffer.writeln('Date,Type,Category,Amount,Note');
       for (final tx in transactions) {
@@ -250,10 +267,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                           ),
                     ),
                   ),
-                  IconButton(
-                    onPressed: () {},
-                    icon: const Icon(Icons.notifications_none_rounded),
-                  ),
+                  const SizedBox(width: 48),
                 ],
               ),
               const SizedBox(height: 10),
@@ -272,6 +286,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                 iconColor: const Color(0xFF1976D2),
                 title: 'Currency',
                 subtitle: _currencyLabel(appState.currencySymbol),
+                trailingText: appState.currencySymbol,
                 onTap: _pickCurrency,
               ),
               const SizedBox(height: 12),
@@ -285,6 +300,20 @@ class SettingsScreenState extends State<SettingsScreen> {
                 onChanged: (v) => appState.setDarkMode(v),
               ),
               const SettingsSectionHeader(title: 'Data'),
+              SettingsNavTile(
+                icon: Icons.sms_outlined,
+                iconBg: const Color(0xFFE3F2FD),
+                iconColor: const Color(0xFF1565C0),
+                title: 'Import from SMS',
+                subtitle: 'Scan Telebirr & CBE messages',
+                onTap: () async {
+                  final result = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(builder: (_) => const SmsImportScreen()),
+                  );
+                  if (result == true && mounted) setState(() {});
+                },
+              ),
+              const SizedBox(height: 12),
               SettingsNavTile(
                 icon: Icons.file_download_outlined,
                 iconBg: const Color(0xFFFFF4E5),
