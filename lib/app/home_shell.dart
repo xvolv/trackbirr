@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/reports/reports_screen.dart';
 import '../features/budget/budget_screen.dart';
+import '../features/income_plan/income_plan_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/transaction_history/transaction_history_screen.dart';
 
@@ -11,6 +12,7 @@ enum HomeTab {
   history,
   reports,
   budget,
+  income,
   settings,
 }
 
@@ -28,6 +30,7 @@ class _HomeShellState extends State<HomeShell> {
   final _historyKey = GlobalKey<TransactionHistoryScreenState>();
   final _reportsKey = GlobalKey<ReportsScreenState>();
   final _budgetKey = GlobalKey<BudgetScreenState>();
+  final _incomeKey = GlobalKey<IncomePlanScreenState>();
   final _settingsKey = GlobalKey<SettingsScreenState>();
 
   int get _index => _tab.index;
@@ -50,6 +53,9 @@ class _HomeShellState extends State<HomeShell> {
       case HomeTab.budget:
         _budgetKey.currentState?.refresh();
         break;
+      case HomeTab.income:
+        _incomeKey.currentState?.refresh();
+        break;
       case HomeTab.settings:
         _settingsKey.currentState?.refresh();
         break;
@@ -66,6 +72,7 @@ class _HomeShellState extends State<HomeShell> {
           TransactionHistoryScreen(key: _historyKey, showBack: false),
           ReportsScreen(key: _reportsKey, showBack: false),
           BudgetScreen(key: _budgetKey, showBack: false),
+          IncomePlanScreen(key: _incomeKey, showBack: false),
           SettingsScreen(key: _settingsKey, showBack: false),
         ],
       ),
@@ -95,6 +102,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.account_balance_wallet_outlined),
             activeIcon: Icon(Icons.account_balance_wallet_rounded),
             label: 'Budget',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.trending_up_outlined),
+            activeIcon: Icon(Icons.trending_up_rounded),
+            label: 'Income',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.settings_outlined),

@@ -19,7 +19,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE transactions (
@@ -51,6 +51,16 @@ class DatabaseHelper {
             UNIQUE(month, category_id)
           )
         ''');
+        await db.execute('''
+          CREATE TABLE income_plans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            month TEXT NOT NULL,
+            category_id TEXT NOT NULL,
+            expected_amount REAL NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            UNIQUE(month, category_id)
+          )
+        ''');
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -75,6 +85,18 @@ class DatabaseHelper {
               month TEXT NOT NULL,
               category_id TEXT,
               amount REAL NOT NULL,
+              UNIQUE(month, category_id)
+            )
+          ''');
+        }
+        if (oldVersion < 5) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS income_plans (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              month TEXT NOT NULL,
+              category_id TEXT NOT NULL,
+              expected_amount REAL NOT NULL,
+              note TEXT NOT NULL DEFAULT '',
               UNIQUE(month, category_id)
             )
           ''');

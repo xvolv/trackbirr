@@ -48,4 +48,13 @@ class SettingsRepository {
 
   Future<String> getProfileEmail() async => (await get('profile_email')) ?? '';
   Future<void> setProfileEmail(String v) => set('profile_email', v);
+
+  // Auth
+  Future<String?> getPinHash() => get('pin_hash');
+  Future<void> setPinHash(String v) => set('pin_hash', v);
+
+  Future<bool> getBiometricEnabled() => getBool('biometric_enabled');
+  Future<void> setBiometricEnabled(bool v) => setBool('biometric_enabled', v);
+
+  Future<bool> hasPin() async => (await getPinHash()) != null;
 }
