@@ -42,9 +42,7 @@ class SmsParser {
   static ParsedSms? parse(String body, {DateTime? messageDate}) {
     // Try each parser in order of specificity
     return _parseTelebirr(body, messageDate)
-        ?? _parseCBE(body, messageDate)
-        ?? _parseGenericETB(body, messageDate)
-        ?? _parseGenericAmount(body, messageDate);
+        ?? _parseCBE(body, messageDate);
   }
 
   // ─── Telebirr ──────────────────────────────────────────────
@@ -227,88 +225,6 @@ class SmsParser {
     return null;
   }
 
-  // ─── Generic ETB amount detection ────────────────────────
-
-  static ParsedSms? _parseGenericETB(String body, DateTime? messageDate) {
-    // Match any message with "ETB" followed by an amount
-    final etbRe = RegExp(
-      r'ETB\s+([\d,]+\.?\d{0,2})',
-      caseSensitive: false,
-    );
-    final match = etbRe.firstMatch(body);
-    if (match == null) return null;
-
-    final amount = _parseAmount(match.group(1)!);
-    if (amount <= 0) return null;
-
-    final isCredit = _isLikelyIncome(body);
-    final bankName = _detectBankName(body);
-
-    // Try to extract counterparty
-    String counterparty = '';
-    final fromRe = RegExp(r'from\s+(.+?)[\.,\n\(]', caseSensitive: false);
-    final toRe = RegExp(r'to\s+(.+?)[\.,\n\(]', caseSensitive: false);
-    final fromMatch = fromRe.firstMatch(body);
-    final toMatch = toRe.firstMatch(body);
-
-    if (isCredit && fromMatch != null) {
-      counterparty = fromMatch.group(1)!.trim();
-    } else if (!isCredit && toMatch != null) {
-      counterparty = toMatch.group(1)!.trim();
-    }
-
-    final note = counterparty.isNotEmpty
-        ? '${isCredit ? "From" : "To"} $counterparty ($bankName)'
-        : '${isCredit ? "Received" : "Sent"} ($bankName)';
-
-    return ParsedSms(
-      senderName: counterparty.isNotEmpty ? counterparty : bankName,
-      bank: bankName,
-      amount: amount,
-      type: isCredit ? 'income' : 'expense',
-      note: note,
-      date: _parseDate(body) ?? messageDate ?? DateTime.now(),
-      rawBody: body,
-      categoryId: isCredit ? 'salary' : 'transfer',
-    );
-  }
-
-  // ─── Generic amount detection (non-ETB currencies) ────────
-
-  static ParsedSms? _parseGenericAmount(String body, DateTime? messageDate) {
-    // Match patterns like: "Birr 100", "$500", "amount 1,000.00", "balance 500.00"
-    // Also patterns like: "credited 500", "debited 1000", "transferred 200"
-    final patterns = [
-      RegExp(r'(?:amount|amt|sum|total|balance|bal)[:\s]+(?:ETB|Birr|Br)?\s*([\d,]+\.?\d{0,2})', caseSensitive: false),
-      RegExp(r'(?:Birr|Br\.?)\s*([\d,]+\.?\d{0,2})', caseSensitive: false),
-      RegExp(r'(?:credited|received|deposited|sent|transferred|debited|paid|withdrawn|charged)[:\s]+(?:ETB|Birr|Br)?\s*([\d,]+\.?\d{0,2})', caseSensitive: false),
-    ];
-
-    for (final re in patterns) {
-      final match = re.firstMatch(body);
-      if (match != null) {
-        final amount = _parseAmount(match.group(1)!);
-        if (amount <= 0 || amount > 10000000) continue; // skip 0 and unrealistically large
-
-        final isCredit = _isLikelyIncome(body);
-        final bankName = _detectBankName(body);
-
-        return ParsedSms(
-          senderName: bankName,
-          bank: bankName,
-          amount: amount,
-          type: isCredit ? 'income' : 'expense',
-          note: '${isCredit ? "Received" : "Sent"} ($bankName)',
-          date: _parseDate(body) ?? messageDate ?? DateTime.now(),
-          rawBody: body,
-          categoryId: isCredit ? 'salary' : 'transfer',
-        );
-      }
-    }
-
-    return null;
-  }
-
   // ─── Helpers ──────────────────────────────────────────────
 
   static double _parseAmount(String raw) {
@@ -378,22 +294,6 @@ class SmsParser {
     }
 
     return incomeScore > expenseScore;
-  }
-
-  /// Try to detect which bank/service the SMS is from
-  static String _detectBankName(String body) {
-    final lower = body.toLowerCase();
-    if (lower.contains('telebirr')) return 'Telebirr';
-    if (lower.contains('cbe') || lower.contains('commercial bank')) return 'CBE';
-    if (lower.contains('awash')) return 'Awash Bank';
-    if (lower.contains('dashen')) return 'Dashen Bank';
-    if (lower.contains('abyssinia')) return 'Bank of Abyssinia';
-    if (lower.contains('wegagen')) return 'Wegagen Bank';
-    if (lower.contains('nib')) return 'Nib Bank';
-    if (lower.contains('oromia')) return 'Oromia Bank';
-    if (lower.contains('mpesa') || lower.contains('m-pesa')) return 'M-Pesa';
-    if (lower.contains('bank')) return 'Bank';
-    return 'SMS';
   }
 
   static IconData iconForBank(String bank) {

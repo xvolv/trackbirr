@@ -32,6 +32,8 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   double _periodIncome = 0;
   double _periodExpense = 0;
 
+  DateTime? _selectedDay; // null = show whole month
+
   final Map<String, List<HistoryTransaction>> _groups = {};
   final List<String> _groupOrder = [];
   bool _loading = true;
@@ -56,7 +58,11 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     DateTime start;
     DateTime end;
 
-    if (_selectedMonth == 0) {
+    if (_selectedDay != null) {
+      // Day filter overrides month filter
+      start = DateTime(_selectedDay!.year, _selectedDay!.month, _selectedDay!.day);
+      end = DateTime(_selectedDay!.year, _selectedDay!.month, _selectedDay!.day, 23, 59, 59);
+    } else if (_selectedMonth == 0) {
       // All months of the selected year
       start = DateTime(_selectedYear, 1, 1);
       end = DateTime(_selectedYear, 12, 31, 23, 59, 59);
@@ -211,6 +217,9 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
   }
 
   String get _periodLabel {
+    if (_selectedDay != null) {
+      return '${_monthNames[_selectedDay!.month]} ${_selectedDay!.day}, ${_selectedDay!.year}';
+    }
     if (_selectedMonth == 0) return '$_selectedYear (All)';
     return '${_monthNames[_selectedMonth]} $_selectedYear';
   }
@@ -241,6 +250,68 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
     final period = hour >= 12 ? 'PM' : 'AM';
     final h = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
     return '$h:$minute $period';
+  }
+
+  void _setDay(DateTime day) {
+    setState(() {
+      _selectedDay = day;
+      _selectedYear = day.year;
+      _selectedMonth = day.month;
+      _loading = true;
+    });
+    _loadData();
+  }
+
+  Future<void> _pickDay() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDay ?? now,
+      firstDate: DateTime(2020),
+      lastDate: now,
+    );
+    if (picked != null) {
+      _setDay(picked);
+    }
+  }
+
+  bool _isToday(DateTime d) {
+    final now = DateTime.now();
+    return d.year == now.year && d.month == now.month && d.day == now.day;
+  }
+
+  bool _isYesterday(DateTime d) {
+    final y = DateTime.now().subtract(const Duration(days: 1));
+    return d.year == y.year && d.month == y.month && d.day == y.day;
+  }
+
+  Widget _dayChip(String label, VoidCallback onTap, bool active) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: active
+              ? const LinearGradient(
+                  colors: [AppColors.primary, Color(0xFF5B54E8)],
+                )
+              : null,
+          border: active
+              ? null
+              : Border.all(color: Theme.of(context).dividerColor),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: active ? Colors.white : AppColors.textSecondary,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -430,6 +501,56 @@ class TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
                           ),
                         );
                       },
+                    ),
+                  ),
+
+                  // Day filter row
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                    child: SizedBox(
+                      height: 36,
+                      child: Row(
+                        children: [
+                          _dayChip('Today', () {
+                            final now = DateTime.now();
+                            _setDay(DateTime(now.year, now.month, now.day));
+                          }, _selectedDay != null && _isToday(_selectedDay!)),
+                          const SizedBox(width: 8),
+                          _dayChip('Yesterday', () {
+                            final y = DateTime.now().subtract(const Duration(days: 1));
+                            _setDay(DateTime(y.year, y.month, y.day));
+                          }, _selectedDay != null && _isYesterday(_selectedDay!)),
+                          const SizedBox(width: 8),
+                          _dayChip('Pick Date', () => _pickDay(), _selectedDay != null && !_isToday(_selectedDay!) && !_isYesterday(_selectedDay!)),
+                          const Spacer(),
+                          if (_selectedDay != null)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () {
+                                setState(() {
+                                  _selectedDay = null;
+                                  _loading = true;
+                                });
+                                _loadData();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  color: AppColors.error.withValues(alpha: 0.1),
+                                ),
+                                child: const Text(
+                                  'Clear',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.error,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
 

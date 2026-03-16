@@ -133,6 +133,27 @@ class _SmsImportScreenState extends State<SmsImportScreen> {
     }
   }
 
+  Future<void> _dismissSms(int index) async {
+    // Mark as imported so it won't show up again
+    await _repo.markSmsImported(_hashes[index]);
+    setState(() {
+      _parsed.removeAt(index);
+      _hashes.removeAt(index);
+      // Rebuild selected indices (shift down any above removed index)
+      _selected = _selected
+          .where((i) => i != index)
+          .map((i) => i > index ? i - 1 : i)
+          .toSet();
+    });
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('SMS dismissed'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
   String _formatDate(DateTime date) {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -377,14 +398,36 @@ class _SmsImportScreenState extends State<SmsImportScreen> {
                                                     ),
                                               ),
                                               const SizedBox(height: 4),
-                                              Icon(
-                                                isSelected
-                                                    ? Icons.check_circle
-                                                    : Icons.circle_outlined,
-                                                size: 22,
-                                                color: isSelected
-                                                    ? AppColors.primary
-                                                    : AppColors.textTertiary,
+                                              Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    isSelected
+                                                        ? Icons.check_circle
+                                                        : Icons.circle_outlined,
+                                                    size: 22,
+                                                    color: isSelected
+                                                        ? AppColors.primary
+                                                        : AppColors.textTertiary,
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  GestureDetector(
+                                                    onTap: () => _dismissSms(index),
+                                                    child: Container(
+                                                      width: 26,
+                                                      height: 26,
+                                                      decoration: BoxDecoration(
+                                                        color: AppColors.error.withValues(alpha: 0.1),
+                                                        shape: BoxShape.circle,
+                                                      ),
+                                                      child: const Icon(
+                                                        Icons.close_rounded,
+                                                        size: 16,
+                                                        color: AppColors.error,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           ),

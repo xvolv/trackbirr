@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/reports/reports_screen.dart';
+import '../features/budget/budget_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/transaction_history/transaction_history_screen.dart';
 
@@ -9,6 +10,7 @@ enum HomeTab {
   dashboard,
   history,
   reports,
+  budget,
   settings,
 }
 
@@ -25,6 +27,7 @@ class _HomeShellState extends State<HomeShell> {
   final _dashboardKey = GlobalKey<DashboardScreenState>();
   final _historyKey = GlobalKey<TransactionHistoryScreenState>();
   final _reportsKey = GlobalKey<ReportsScreenState>();
+  final _budgetKey = GlobalKey<BudgetScreenState>();
   final _settingsKey = GlobalKey<SettingsScreenState>();
 
   int get _index => _tab.index;
@@ -44,6 +47,9 @@ class _HomeShellState extends State<HomeShell> {
       case HomeTab.reports:
         _reportsKey.currentState?.refresh();
         break;
+      case HomeTab.budget:
+        _budgetKey.currentState?.refresh();
+        break;
       case HomeTab.settings:
         _settingsKey.currentState?.refresh();
         break;
@@ -59,6 +65,7 @@ class _HomeShellState extends State<HomeShell> {
           DashboardScreen(key: _dashboardKey),
           TransactionHistoryScreen(key: _historyKey, showBack: false),
           ReportsScreen(key: _reportsKey, showBack: false),
+          BudgetScreen(key: _budgetKey, showBack: false),
           SettingsScreen(key: _settingsKey, showBack: false),
         ],
       ),
@@ -83,6 +90,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.bar_chart_outlined),
             activeIcon: Icon(Icons.bar_chart_rounded),
             label: 'Reports',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            activeIcon: Icon(Icons.account_balance_wallet_rounded),
+            label: 'Budget',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.settings_outlined),

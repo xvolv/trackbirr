@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_state.dart';
 import '../../app/theme/app_colors.dart';
+import '../../data/budget_repository.dart';
 import '../../data/category_registry.dart';
 import '../../data/transaction_repository.dart';
 import '../add_transaction/add_transaction_screen.dart';
@@ -30,6 +31,9 @@ class DashboardScreenState extends State<DashboardScreen> {
   List<double> _chartValues = [0, 0, 0, 0, 0, 0, 0];
   List<String> _chartLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   List<int?> _recentIds = [];
+  double _budgetTotal = 0;
+  double _budgetSpent = 0;
+  List<_IncomeSource> _incomeSources = [];
 
   @override
   void initState() {
@@ -83,6 +87,31 @@ class DashboardScreenState extends State<DashboardScreen> {
       labels.add(dayNames[day.weekday - 1]);
     }
 
+    // Budget
+    final budgetRepo = BudgetRepository.instance;
+    final monthKey = BudgetRepository.monthKey(now);
+    final budget = await budgetRepo.getMonthlyBudget(monthKey);
+
+    // Income sources
+    final incomeCatTotals = await _repo.getCategoryTotals(
+      type: 'income',
+      start: monthStart,
+      end: monthEnd,
+    );
+    final sources = <_IncomeSource>[];
+    for (final row in incomeCatTotals) {
+      final catId = row['category_id'] as String;
+      final total = (row['total'] as num).toDouble();
+      final cat = CategoryRegistry.get(catId);
+      sources.add(_IncomeSource(
+        label: cat.label,
+        amount: total,
+        icon: cat.icon,
+        iconBg: cat.bg,
+        iconColor: cat.fg,
+      ));
+    }
+
     if (!mounted) return;
     setState(() {
       _totalIncome = income;
@@ -91,6 +120,9 @@ class DashboardScreenState extends State<DashboardScreen> {
       _recentIds = recentIds;
       _chartValues = values;
       _chartLabels = labels;
+      _budgetTotal = budget?.amount ?? 0;
+      _budgetSpent = expense;
+      _incomeSources = sources;
     });
   }
 
@@ -241,6 +273,13 @@ class DashboardScreenState extends State<DashboardScreen> {
                   labels: _chartLabels,
                 ),
               ),
+              if (_budgetTotal > 0) ...[
+                const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _buildBudgetCard(appState),
+                ),
+              ],
               const SizedBox(height: 18),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -318,6 +357,81 @@ class DashboardScreenState extends State<DashboardScreen> {
                     ],
                   ),
                 ),
+
+              // ── Income sources ──
+              if (_incomeSources.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(
+                    'Income Sources',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontSize: 20,
+                        ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      for (final src in _incomeSources) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).cardTheme.color,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Theme.of(context).dividerColor),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: src.iconBg,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(src.icon, size: 18, color: src.iconColor),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      src.label,
+                                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    if (_totalIncome > 0)
+                                      Text(
+                                        '${(src.amount / _totalIncome * 100).toStringAsFixed(0)}% of income',
+                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                              color: AppColors.textTertiary,
+                                              fontSize: 11,
+                                            ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                '+${appState.formatCompact(src.amount)}',
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.success,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -347,4 +461,88 @@ class DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+
+  Widget _buildBudgetCard(AppSettings appState) {
+    final ratio = _budgetTotal > 0 ? (_budgetSpent / _budgetTotal) : 0.0;
+    final remaining = _budgetTotal - _budgetSpent;
+    final color = ratio >= 1.0
+        ? AppColors.error
+        : ratio >= 0.75
+            ? const Color(0xFFF9A825)
+            : AppColors.success;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardTheme.color,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Theme.of(context).dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.account_balance_wallet_rounded,
+                  size: 18, color: color),
+              const SizedBox(width: 8),
+              Text(
+                'Monthly Budget',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+              ),
+              const Spacer(),
+              Text(
+                remaining >= 0
+                    ? '${appState.formatCompact(remaining)} left'
+                    : '${appState.formatCompact(remaining.abs())} over',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                      fontSize: 12,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: ratio.clamp(0.0, 1.0),
+              minHeight: 8,
+              backgroundColor: color.withValues(alpha: 0.15),
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${appState.formatCompact(_budgetSpent)} of ${appState.formatCompact(_budgetTotal)} (${(ratio * 100).toStringAsFixed(0)}%)',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.textTertiary,
+                  fontSize: 11,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IncomeSource {
+  final String label;
+  final double amount;
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+
+  const _IncomeSource({
+    required this.label,
+    required this.amount,
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+  });
 }

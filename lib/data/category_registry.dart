@@ -6,6 +6,7 @@ class CategoryInfo {
   final IconData icon;
   final Color bg;
   final Color fg;
+  final bool isIncome;
 
   const CategoryInfo({
     required this.id,
@@ -13,13 +14,15 @@ class CategoryInfo {
     required this.icon,
     required this.bg,
     required this.fg,
+    this.isIncome = false,
   });
 }
 
 class CategoryRegistry {
   CategoryRegistry._();
 
-  static const List<CategoryInfo> all = [
+  // ─── Expense Categories ─────────────────────────────────
+  static const List<CategoryInfo> _expenseCategories = [
     CategoryInfo(
       id: 'food',
       label: 'Food',
@@ -33,13 +36,6 @@ class CategoryRegistry {
       icon: Icons.directions_car_filled_outlined,
       bg: Color(0xFFFFF4E5),
       fg: Color(0xFFF57C00),
-    ),
-    CategoryInfo(
-      id: 'salary',
-      label: 'Salary',
-      icon: Icons.account_balance_wallet_outlined,
-      bg: Color(0xFFE8F5E9),
-      fg: Color(0xFF2E7D32),
     ),
     CategoryInfo(
       id: 'shopping',
@@ -92,11 +88,88 @@ class CategoryRegistry {
     ),
   ];
 
+  // ─── Income Categories ──────────────────────────────────
+  static const List<CategoryInfo> _incomeCategories = [
+    CategoryInfo(
+      id: 'salary',
+      label: 'Salary',
+      icon: Icons.account_balance_wallet_outlined,
+      bg: Color(0xFFE8F5E9),
+      fg: Color(0xFF2E7D32),
+      isIncome: true,
+    ),
+    CategoryInfo(
+      id: 'freelance',
+      label: 'Freelance',
+      icon: Icons.laptop_mac_outlined,
+      bg: Color(0xFFE3F2FD),
+      fg: Color(0xFF1565C0),
+      isIncome: true,
+    ),
+    CategoryInfo(
+      id: 'business',
+      label: 'Business',
+      icon: Icons.store_outlined,
+      bg: Color(0xFFFFF3E0),
+      fg: Color(0xFFE65100),
+      isIncome: true,
+    ),
+    CategoryInfo(
+      id: 'gift',
+      label: 'Gift',
+      icon: Icons.card_giftcard_outlined,
+      bg: Color(0xFFFCE4EC),
+      fg: Color(0xFFC62828),
+      isIncome: true,
+    ),
+    CategoryInfo(
+      id: 'investment',
+      label: 'Investment',
+      icon: Icons.trending_up_rounded,
+      bg: Color(0xFFE0F2F1),
+      fg: Color(0xFF00695C),
+      isIncome: true,
+    ),
+    CategoryInfo(
+      id: 'rental',
+      label: 'Rental',
+      icon: Icons.home_outlined,
+      bg: Color(0xFFEDE7F6),
+      fg: Color(0xFF4527A0),
+      isIncome: true,
+    ),
+    CategoryInfo(
+      id: 'bonus',
+      label: 'Bonus',
+      icon: Icons.star_outline_rounded,
+      bg: Color(0xFFFFF8E1),
+      fg: Color(0xFFF9A825),
+      isIncome: true,
+    ),
+    CategoryInfo(
+      id: 'other_income',
+      label: 'Other',
+      icon: Icons.more_horiz,
+      bg: Color(0xFFF5F5F5),
+      fg: Color(0xFF616161),
+      isIncome: true,
+    ),
+  ];
+
+  /// All categories (expense + income).
+  static List<CategoryInfo> get all => [..._expenseCategories, ..._incomeCategories];
+
+  /// Only expense categories.
+  static List<CategoryInfo> get expenseCategories => _expenseCategories;
+
+  /// Only income categories.
+  static List<CategoryInfo> get incomeCategories => _incomeCategories;
+
   static final Map<String, CategoryInfo> _map = {
     for (final c in all) c.id: c,
   };
 
   static CategoryInfo get(String id) {
-    return _map[id] ?? all.last; // fallback to 'other'
+    return _map[id] ?? _expenseCategories.last; // fallback to 'other'
   }
 }

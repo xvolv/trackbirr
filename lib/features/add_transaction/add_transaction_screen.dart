@@ -25,7 +25,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   TransactionType _type = TransactionType.expense;
 
-  late final List<TransactionCategory> _categories;
+  List<TransactionCategory> get _categories {
+    final source = _type == TransactionType.income
+        ? CategoryRegistry.incomeCategories
+        : CategoryRegistry.expenseCategories;
+    return source
+        .map((c) => TransactionCategory(
+              id: c.id,
+              label: c.label,
+              icon: c.icon,
+              bg: c.bg,
+              fg: c.fg,
+            ))
+        .toList();
+  }
   TransactionCategory? _selectedCategory;
 
   DateTime _date = DateTime.now();
@@ -37,16 +50,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   @override
   void initState() {
     super.initState();
-    _categories = CategoryRegistry.all
-        .map((c) => TransactionCategory(
-              id: c.id,
-              label: c.label,
-              icon: c.icon,
-              bg: c.bg,
-              fg: c.fg,
-            ))
-        .toList();
-
     _selectedCategory = _categories.first;
 
     if (widget.editId != null) {
@@ -317,7 +320,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               const SizedBox(height: 16),
               SegmentedTypeSelector(
                 value: _type,
-                onChanged: (v) => setState(() => _type = v),
+                onChanged: (v) {
+                  setState(() {
+                    _type = v;
+                    // Auto-select first category of the new type
+                    final cats = _categories;
+                    if (!cats.any((c) => c.id == _selectedCategory?.id)) {
+                      _selectedCategory = cats.first;
+                    }
+                  });
+                },
               ),
               const SizedBox(height: 18),
               Text(
