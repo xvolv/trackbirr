@@ -51,8 +51,9 @@ class SmsParser {
     if (!body.toLowerCase().contains('telebirr')) return null;
 
     // "You have transferred ETB 100.00 to Abel Mulata (2519****1109) on ..."
+    // Allow "transferred" (correct) and "transfered" (common misspelling)
     final transferRe = RegExp(
-      r'transferred\s+ETB\s+([\d,]+\.?\d*)\s+to\s+(.+?)\s*[\(\n]',
+      r'transferr?ed\s+ETB\s+([\d,]+\.?\d*)\s+to\s+(.+?)\s+on\s+',
       caseSensitive: false,
     );
     final transferMatch = transferRe.firstMatch(body);
@@ -138,6 +139,26 @@ class SmsParser {
   static ParsedSms? _parseCBE(String body, DateTime? messageDate) {
     if (!body.toLowerCase().contains('cbe')) return null;
 
+    // "You have transferred ETB 360.00 to Lebenesh Assefa on ..."
+    final transferRe = RegExp(
+      r'transferr?ed\s+ETB\s+([\d,]+\.?\d*)\s+to\s+(.+?)\s+on\s+',
+      caseSensitive: false,
+    );
+    final transferMatch = transferRe.firstMatch(body);
+    if (transferMatch != null) {
+      final recipient = transferMatch.group(2)!.trim();
+      return ParsedSms(
+        senderName: recipient,
+        bank: 'CBE',
+        amount: _parseAmount(transferMatch.group(1)!),
+        type: 'expense',
+        note: 'Transfer to $recipient (CBE)',
+        date: _parseDate(body) ?? messageDate ?? DateTime.now(),
+        rawBody: body,
+        categoryId: 'transfer',
+      );
+    }
+
     // "has been Credited with ETB 2,000.00 from Salhdin Asefa, on 13/03/2026"
     final creditRe = RegExp(
       r'Credited\s+with\s+ETB\s+([\d,]+\.?\d*)\s+from\s+(.+?),?\s+on\s+',
@@ -209,8 +230,20 @@ class SmsParser {
       final amount = _parseAmount(genericCbeMatch.group(1)!);
       if (amount > 0) {
         final isCredit = _isLikelyIncome(body);
+        // Try to extract recipient/sender if present (e.g., "to <name>")
+        String party = 'CBE';
+        final toMatch = RegExp(r'\bto\s+([A-Za-z][A-Za-z\s\.]+)', caseSensitive: false)
+            .firstMatch(body);
+        final fromMatch = RegExp(r'\bfrom\s+([A-Za-z][A-Za-z\s\.]+)', caseSensitive: false)
+            .firstMatch(body);
+        if (!isCredit && toMatch != null) {
+          party = toMatch.group(1)!.trim();
+        } else if (isCredit && fromMatch != null) {
+          party = fromMatch.group(1)!.trim();
+        }
+
         return ParsedSms(
-          senderName: 'CBE',
+          senderName: party,
           bank: 'CBE',
           amount: amount,
           type: isCredit ? 'income' : 'expense',
